@@ -1,26 +1,52 @@
 import React, { useState } from 'react';
-import { Users, Plus, Search, Award, Phone, X, Sparkles } from 'lucide-react';
+import { Users, Plus, Search, Award, Phone, X, Edit, Trash2 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 
 export default function Customer() {
-  const { customers, addCustomer } = useData();
+  const { customers, addCustomer, updateCustomer, deleteCustomer } = useData();
   const [searchQuery, setSearchQuery] = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
 
   const formatRp = (num) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num || 0);
 
   const filteredCustomers = customers.filter(c =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    c.phone.includes(searchQuery)
+    (c.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    String(c.phone || '').includes(searchQuery)
   );
+
+  const handleOpenAdd = () => {
+    setEditingCustomer(null);
+    setName('');
+    setPhone('');
+    setShowModal(true);
+  };
+
+  const handleOpenEdit = (cust) => {
+    setEditingCustomer(cust);
+    setName(cust.name || '');
+    setPhone(cust.phone || '');
+    setShowModal(true);
+  };
+
+  const handleDelete = (cust) => {
+    if (confirm(`Hapus pelanggan "${cust.name}" dari database?`)) {
+      deleteCustomer(cust.id);
+    }
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    addCustomer({ name, phone });
+    if (editingCustomer) {
+      updateCustomer(editingCustomer.id, { name, phone });
+    } else {
+      addCustomer({ name, phone });
+    }
     setName('');
     setPhone('');
+    setEditingCustomer(null);
     setShowModal(false);
   };
 
@@ -33,7 +59,7 @@ export default function Customer() {
         </div>
 
         <button
-          onClick={() => setShowModal(true)}
+          onClick={handleOpenAdd}
           className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ffd028] text-[#032653] border-2 border-[#032653] font-black text-xs shadow-[3px_3px_0_#032653] hover:shadow-[4px_4px_0_#032653] active:translate-x-[1px] active:translate-y-[1px] transition-all"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -91,8 +117,28 @@ export default function Customer() {
             </div>
 
             <div className="pt-3 border-t-2 border-[#d9e1ec] dark:border-white/10 flex items-center justify-between text-xs">
-              <span className="text-[#5d6878] dark:text-white/70 font-semibold">Total Belanja:</span>
-              <span className="font-black text-[#032653] dark:text-[#ffd028] text-sm">{formatRp(cust.totalSpend)}</span>
+              <div>
+                <span className="text-[#5d6878] dark:text-white/70 font-semibold block">Total Belanja:</span>
+                <span className="font-black text-[#032653] dark:text-[#ffd028] text-sm">{formatRp(cust.totalSpend)}</span>
+              </div>
+              {cust.id !== 'cst-1' && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => handleOpenEdit(cust)}
+                    className="p-1.5 rounded-lg bg-white dark:bg-[#032653] border-2 border-[#032653] text-[#032653] dark:text-white hover:bg-[#ffd028] hover:text-[#032653] transition-colors"
+                    title="Edit Pelanggan"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(cust)}
+                    className="p-1.5 rounded-lg bg-rose-100 border-2 border-rose-400 text-rose-700 hover:bg-rose-500 hover:text-white transition-colors"
+                    title="Hapus Pelanggan"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -103,7 +149,9 @@ export default function Customer() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#032653]/80 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm shine-card p-6 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b-2 border-[#d9e1ec] dark:border-white/10 mb-4">
-              <h3 className="font-black text-[#032653] dark:text-white text-base">Tambah Pelanggan Baru</h3>
+              <h3 className="font-black text-[#032653] dark:text-white text-base">
+                {editingCustomer ? 'Edit Data Pelanggan' : 'Tambah Pelanggan Baru'}
+              </h3>
               <button 
                 onClick={() => setShowModal(false)} 
                 className="p-1 rounded-lg bg-[#f4f7fb] dark:bg-white/10 text-[#032653] dark:text-white hover:bg-[#ffd028] hover:text-[#032653] transition-colors"

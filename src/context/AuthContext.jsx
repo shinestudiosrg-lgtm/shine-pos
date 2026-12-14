@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { syncToGoogleSheets, fetchFromGoogleSheets } from '../services/googleSheets';
 
 const AuthContext = createContext();
 
-const SHEETS_URL = 'https://script.google.com/macros/s/AKfycbyKs5hVq7jfuQqDdsBvTb_g1I-vDCwmes_bhT049Bdl1gdAYn-vTRA4kJt4U0XjeMUp/exec';
+const SHEETS_URL = 'https://script.google.com/macros/s/AKfycbwFvbk29b-t6etCHHBdGIWe67ng15sdE6lU8cjxb9lJaGf7vy7sgeMty10kef2wQwwH/exec';
 
 // Initial Owner Account
 const INITIAL_USERS = [
@@ -37,10 +37,15 @@ export const AuthProvider = ({ children }) => {
     return parsed;
   });
 
+  const lastWriteAtRef = useRef(0);
+  const markWrite = () => { lastWriteAtRef.current = Date.now(); };
+
   // Pull latest users (pending registrations & approvals) from Google Sheets in background
-  const pullCloudUsers = async () => {
+  const pullCloudUsers = async (force = false) => {
     if (!SHEETS_URL) return;
+    if (!force && Date.now() - lastWriteAtRef.current < 8000) return;
     const cloudData = await fetchFromGoogleSheets(SHEETS_URL);
+    if (!force && Date.now() - lastWriteAtRef.current < 8000) return;
     if (cloudData && Array.isArray(cloudData.users) && cloudData.users.length > 0) {
       setUsers(cloudData.users);
     }
@@ -121,9 +126,10 @@ export const AuthProvider = ({ children }) => {
   const registerEmployee = ({ name, email, phone, password }) => {
     const existing = users.find(u => u.email.toLowerCase() === email.toLowerCase());
     if (existing) {
-      return { success: false, message: 'Email sudah terdaftar di sistem.' };
+      return { success: false, message: 'Email / Username sudah terdaftar di sistem.' };
     }
 
+    markWrite();
     const newUser = {
       id: `usr-${Date.now()}`,
       name,
@@ -147,8 +153,70 @@ export const AuthProvider = ({ children }) => {
     };
   };
 
+  // Owner directly adds a new approved account (Karyawan or Owner) -> Instantly Pushed to Google Sheets
+  const addUserByOwner = ({ name, email, phone, password, role = 'karyawan' }) => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!name || !cleanEmail || !password) {
+      return { success: false, message: 'Nama, Username/Email, dan Password wajib diisi!' };
+    }
+    const existing = users.find(u => u.email.toLowerCase() === cleanEmail);
+    if (existing) {
+      return { success: false, message: 'Username / Email sudah digunakan oleh akun lain.' };
+    }
+
+    markWrite();
+    const newUser = {
+      id: `usr-${Date.now()}`,
+      name: name.trim(),
+      email: cleanEmail,
+      phone: phone || '-',
+      password,
+      role,
+      status: 'approved',
+      registeredAt: new Date().toISOString()
+    };
+
+    const nextUsers = [...users, newUser];
+    setUsers(nextUsers);
+    syncToGoogleSheets(SHEETS_URL, 'syncUsers', nextUsers);
+    return { success: true, message: `Akun "${newUser.name}" berhasil ditambahkan dan disinkronkan ke cloud!` };
+  };
+
+  // Owner edits any user account (name, email, phone, role, or reset password)
+  const editUserByOwner = (userId, { name, email, phone, password, role }) => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const duplicate = users.find(u => u.id !== userId && u.email.toLowerCase() === cleanEmail);
+    if (duplicate) {
+      return { success: false, message: 'Username / Email sudah digunakan oleh akun lain.' };
+    }
+
+    markWrite();
+    const nextUsers = users.map(u => {
+      if (u.id === userId) {
+        return {
+          ...u,
+          name: name?.trim() || u.name,
+          email: cleanEmail || u.email,
+          phone: phone !== undefined ? phone : u.phone,
+          role: role || u.role,
+          password: password ? password : u.password
+        };
+      }
+      return u;
+    });
+
+    setUsers(nextUsers);
+    if (currentUser && currentUser.id === userId) {
+      const updatedSelf = nextUsers.find(u => u.id === userId);
+      if (updatedSelf) setCurrentUser(updatedSelf);
+    }
+    syncToGoogleSheets(SHEETS_URL, 'syncUsers', nextUsers);
+    return { success: true, message: 'Data akun berhasil diperbarui & disinkronkan!' };
+  };
+
   // Approve Employee (Status: approved -> Instantly Pushed to Google Sheets)
   const approveEmployee = (userId) => {
+    markWrite();
     const nextUsers = users.map(u => u.id === userId ? { ...u, status: 'approved' } : u);
     setUsers(nextUsers);
     syncToGoogleSheets(SHEETS_URL, 'syncUsers', nextUsers);
@@ -156,6 +224,7 @@ export const AuthProvider = ({ children }) => {
 
   // Reject Employee (Status: rejected -> Instantly Pushed to Google Sheets)
   const rejectEmployee = (userId) => {
+    markWrite();
     const nextUsers = users.map(u => u.id === userId ? { ...u, status: 'rejected' } : u);
     setUsers(nextUsers);
     syncToGoogleSheets(SHEETS_URL, 'syncUsers', nextUsers);
@@ -163,12 +232,14 @@ export const AuthProvider = ({ children }) => {
 
   // Delete Employee (Resign -> Instantly Pushed to Google Sheets)
   const deleteEmployee = (userId) => {
+    markWrite();
     const nextUsers = users.filter(u => u.id !== userId);
     setUsers(nextUsers);
     syncToGoogleSheets(SHEETS_URL, 'syncUsers', nextUsers);
   };
 
   const toggleUserRole = (userId, newRole) => {
+    markWrite();
     const nextUsers = users.map(u => u.id === userId ? { ...u, role: newRole } : u);
     setUsers(nextUsers);
     if (currentUser && currentUser.id === userId) {
@@ -178,6 +249,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const updateUserProfile = (userId, profileData) => {
+    markWrite();
     const nextUsers = users.map(u => {
       if (u.id === userId) {
         return {
@@ -219,6 +291,9 @@ export const AuthProvider = ({ children }) => {
       pendingUsersCount,
       login,
       registerEmployee,
+      addUserByOwner,
+      editUserByOwner,
+      pullCloudUsers,
       approveEmployee,
       rejectEmployee,
       deleteEmployee,

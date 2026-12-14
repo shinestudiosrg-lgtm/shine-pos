@@ -250,10 +250,37 @@ export default function Produk() {
                         {formatRp(prod.sellPrice)}
                       </td>
                       <td className="p-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-black text-xs">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {isOwner && (
+                            <button
+                              onClick={() => adjustStock(prod.id, -1)}
+                              className="w-6 h-6 rounded-lg bg-white dark:bg-[#032653] border border-[#032653] dark:border-[#ffd028] text-[#032653] dark:text-white font-black text-xs hover:bg-rose-100 hover:text-rose-700 transition-colors flex items-center justify-center"
+                              title="Kurangi 1 Stok"
+                            >
+                              -
+                            </button>
+                          )}
+                          <span className="font-black text-xs min-w-[44px] text-center">
                             {prod.stock} Pcs
                           </span>
+                          {isOwner && (
+                            <>
+                              <button
+                                onClick={() => adjustStock(prod.id, 1)}
+                                className="w-6 h-6 rounded-lg bg-[#ffd028] border border-[#032653] text-[#032653] font-black text-xs hover:bg-[#f5c316] transition-colors flex items-center justify-center"
+                                title="Tambah 1 Stok"
+                              >
+                                +
+                              </button>
+                              <button
+                                onClick={() => adjustStock(prod.id, 10)}
+                                className="px-1.5 h-6 rounded-lg bg-[#e8f0ff] dark:bg-[#032653] border border-[#063b7a] text-[#063b7a] dark:text-[#ffd028] font-black text-[10px] hover:bg-[#ffd028] hover:text-[#032653] transition-colors"
+                                title="Tambah 10 Stok"
+                              >
+                                +10
+                              </button>
+                            </>
+                          )}
 
                           {isLowStock && (
                             <span className="text-[10px] bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.5 rounded font-black">

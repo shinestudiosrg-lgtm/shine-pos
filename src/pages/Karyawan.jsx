@@ -10,19 +10,89 @@ import {
   Phone,
   Calendar,
   Trash2,
-  Sparkles
+  Plus,
+  Edit,
+  X,
+  KeyRound
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function Karyawan() {
-  const { users, approveEmployee, rejectEmployee, deleteEmployee, toggleUserRole, currentUser } = useAuth();
-  const [activeTab, setActiveTab] = useState('pending');
+  const {
+    users,
+    approveEmployee,
+    rejectEmployee,
+    deleteEmployee,
+    toggleUserRole,
+    addUserByOwner,
+    editUserByOwner,
+    currentUser
+  } = useAuth();
 
   const pendingUsers = users.filter(u => u.status === 'pending');
   const activeUsers = users.filter(u => u.status === 'approved');
 
+  const [activeTab, setActiveTab] = useState(pendingUsers.length > 0 ? 'pending' : 'active');
+  const [showModal, setShowModal] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  const [formErr, setFormErr] = useState('');
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    role: 'karyawan'
+  });
+
+  const handleOpenAddModal = () => {
+    setEditingUser(null);
+    setFormErr('');
+    setFormData({
+      name: '',
+      email: '',
+      phone: '',
+      password: '',
+      role: 'karyawan'
+    });
+    setShowModal(true);
+  };
+
+  const handleOpenEditModal = (user) => {
+    setEditingUser(user);
+    setFormErr('');
+    setFormData({
+      name: user.name || '',
+      email: user.email || '',
+      phone: user.phone || '',
+      password: '',
+      role: user.role || 'karyawan'
+    });
+    setShowModal(true);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setFormErr('');
+
+    if (editingUser) {
+      const res = editUserByOwner(editingUser.id, formData);
+      if (!res.success) {
+        setFormErr(res.message);
+        return;
+      }
+    } else {
+      const res = addUserByOwner(formData);
+      if (!res.success) {
+        setFormErr(res.message);
+        return;
+      }
+      setActiveTab('active');
+    }
+    setShowModal(false);
+  };
+
   const handleDeleteResigned = (user) => {
-    if (confirm(`Apakah Anda yakin ingin menghapus karyawan "${user.name}" dari sistem karena sudah resign?`)) {
+    if (confirm(`Apakah Anda yakin ingin menghapus akun "${user.name}" dari sistem? Perubahan akan langsung tersinkron ke database.`)) {
       deleteEmployee(user.id);
     }
   };
@@ -32,7 +102,7 @@ export default function Karyawan() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-xl md:text-2xl font-black text-[#032653] dark:text-white tracking-tight">Manajemen Karyawan Studio & Resign</h1>
+            <h1 className="text-xl md:text-2xl font-black text-[#032653] dark:text-white tracking-tight">Manajemen Akun & Karyawan Studio</h1>
             {pendingUsers.length > 0 && (
               <span className="px-2.5 py-0.5 rounded-full bg-[#ffd028] text-[#032653] border border-[#032653] font-black text-xs animate-bounce shadow-sm">
                 {pendingUsers.length} Permintaan Baru
@@ -40,9 +110,17 @@ export default function Karyawan() {
             )}
           </div>
           <p className="text-xs text-[#5d6878] dark:text-white/70 font-semibold">
-            Setujui pendaftaran akun karyawan baru kasir atau hapus akses karyawan yang sudah resign.
+            Tambah akun baru, edit password/data staf, setujui pendaftaran, atau hapus akun yang sudah resign langsung dari aplikasi.
           </p>
         </div>
+
+        <button
+          onClick={handleOpenAddModal}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#ffd028] text-[#032653] border-2 border-[#032653] font-black text-xs shadow-[3px_3px_0_#032653] hover:shadow-[4px_4px_0_#032653] active:translate-x-[1px] active:translate-y-[1px] transition-all"
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" />
+          <span>Tambah Akun Baru</span>
+        </button>
       </div>
 
       {/* Tab Selector */}
@@ -68,7 +146,7 @@ export default function Karyawan() {
           }`}
         >
           <UserCheck className="w-4 h-4 stroke-[2.5]" />
-          <span>Karyawan Aktif Terdaftar ({activeUsers.length})</span>
+          <span>Akun Aktif Terdaftar ({activeUsers.length})</span>
         </button>
       </div>
 
@@ -79,7 +157,7 @@ export default function Karyawan() {
             <div className="shine-card p-12 text-center text-[#5d6878] dark:text-white/60 text-xs font-bold">
               <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3 opacity-70" />
               <p className="font-black text-base text-[#032653] dark:text-white">Tidak Ada Antrean Pendaftaran Karyawan</p>
-              <p className="mt-1">Semua pendaftaran akun kasir telah diproses dan disetujui oleh Owner.</p>
+              <p className="mt-1">Semua pendaftaran akun kasir telah diproses atau Anda dapat langsung klik "Tambah Akun Baru".</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -144,8 +222,8 @@ export default function Karyawan() {
             <table className="w-full text-left text-xs">
               <thead className="bg-[#032653] text-white">
                 <tr>
-                  <th className="p-4 font-black uppercase text-[11px]">Nama Karyawan</th>
-                  <th className="p-4 font-black uppercase text-[11px]">Email</th>
+                  <th className="p-4 font-black uppercase text-[11px]">Nama Akun</th>
+                  <th className="p-4 font-black uppercase text-[11px]">Username / Email</th>
                   <th className="p-4 font-black uppercase text-[11px]">No. HP</th>
                   <th className="p-4 font-black uppercase text-[11px]">Role Akses</th>
                   <th className="p-4 font-black uppercase text-[11px]">Status</th>
@@ -191,30 +269,147 @@ export default function Karyawan() {
                         </span>
                       </td>
                       <td className="p-4 text-right">
-                        {!isCurrentLoggedUser && (
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              onClick={() => toggleUserRole(user.id, isUserOwner ? 'karyawan' : 'owner')}
-                              className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#032653] border-2 border-[#032653] text-[#032653] dark:text-white text-[11px] font-black hover:bg-[#ffd028] hover:text-[#032653] transition-colors"
-                            >
-                              Ubah ke {isUserOwner ? 'Karyawan' : 'Owner'}
-                            </button>
-                            <button
-                              onClick={() => handleDeleteResigned(user)}
-                              className="px-3 py-1.5 rounded-lg bg-rose-100 border-2 border-rose-400 text-rose-700 text-[11px] font-black flex items-center gap-1 hover:bg-rose-500 hover:text-white transition-colors"
-                              title="Hapus Karyawan Resign"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Hapus Resign</span>
-                            </button>
-                          </div>
-                        )}
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => handleOpenEditModal(user)}
+                            className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#032653] border-2 border-[#032653] text-[#032653] dark:text-white text-[11px] font-black flex items-center gap-1 hover:bg-[#ffd028] hover:text-[#032653] transition-colors"
+                            title="Edit Akun / Reset Password"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+
+                          {!isCurrentLoggedUser && (
+                            <>
+                              <button
+                                onClick={() => toggleUserRole(user.id, isUserOwner ? 'karyawan' : 'owner')}
+                                className="px-2.5 py-1.5 rounded-lg bg-[#e8f0ff] dark:bg-[#032653] border-2 border-[#063b7a] text-[#063b7a] dark:text-[#ffd028] text-[11px] font-black hover:bg-[#ffd028] hover:text-[#032653] transition-colors"
+                              >
+                                Jadi {isUserOwner ? 'Kasir' : 'Owner'}
+                              </button>
+                              <button
+                                onClick={() => handleDeleteResigned(user)}
+                                className="px-2.5 py-1.5 rounded-lg bg-rose-100 border-2 border-rose-400 text-rose-700 text-[11px] font-black flex items-center gap-1 hover:bg-rose-500 hover:text-white transition-colors"
+                                title="Hapus Akun"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Hapus</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Add / Edit Account */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#032653]/80 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-md shine-card p-6 my-auto animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b-2 border-[#d9e1ec] dark:border-white/10 mb-4">
+              <h3 className="font-black text-[#032653] dark:text-white text-base">
+                {editingUser ? `Edit Akun: ${editingUser.name}` : 'Tambah Akun Kasir / Owner Baru'}
+              </h3>
+              <button
+                onClick={() => setShowModal(false)}
+                className="p-1.5 rounded-lg bg-[#f4f7fb] dark:bg-white/10 text-[#032653] dark:text-white hover:bg-[#ffd028] hover:text-[#032653] transition-colors"
+              >
+                <X className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
+
+            {formErr && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-100 border-2 border-rose-400 text-rose-700 text-xs font-bold">
+                {formErr}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-black text-[#032653] dark:text-[#ffd028] mb-1">Nama Lengkap *</label>
+                <input
+                  type="text"
+                  required
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="Contoh: Riana Kasir"
+                  className="shine-input"
+                />
+              </div>
+
+              <div>
+                <label className="block font-black text-[#032653] dark:text-[#ffd028] mb-1">Username / Email Login *</label>
+                <input
+                  type="text"
+                  required
+                  value={formData.email}
+                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  placeholder="Contoh: riana"
+                  className="shine-input"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-black text-[#032653] dark:text-[#ffd028] mb-1">No. HP / WhatsApp</label>
+                  <input
+                    type="text"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    placeholder="0851..."
+                    className="shine-input"
+                  />
+                </div>
+                <div>
+                  <label className="block font-black text-[#032653] dark:text-[#ffd028] mb-1">Role Akses *</label>
+                  <select
+                    value={formData.role}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                    className="shine-input"
+                  >
+                    <option value="karyawan">Karyawan / Kasir</option>
+                    <option value="owner">Owner</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-black text-[#032653] dark:text-[#ffd028] mb-1 flex items-center gap-1">
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>{editingUser ? 'Password Baru (Kosongkan jika tidak diubah)' : 'Password Login *'}</span>
+                </label>
+                <input
+                  type="text"
+                  required={!editingUser}
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  placeholder={editingUser ? 'Isi untuk reset password' : 'Contoh: kasir123'}
+                  className="shine-input font-mono"
+                />
+              </div>
+
+              <div className="pt-2 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-white dark:bg-[#06346b] border-2 border-[#032653] text-[#032653] dark:text-white font-black text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-[#ffd028] text-[#032653] border-2 border-[#032653] font-black text-xs shadow-[2px_2px_0_#032653]"
+                >
+                  {editingUser ? 'Simpan Perubahan' : 'Buat Akun Sekarang'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

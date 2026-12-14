@@ -49,8 +49,8 @@ var SHEET_NAMES = {
 };
 
 var HEADERS = {
-  INVOICES: ['id', 'invoiceNumber', 'date', 'cashierName', 'customerName', 'items', 'subtotal', 'discount', 'tax', 'grandTotal', 'paymentMethod', 'status'],
-  PRODUCTS: ['id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'image'],
+  INVOICES: ['id', 'invoiceNumber', 'date', 'cashierName', 'customerName', 'customerPhone', 'items', 'subtotal', 'discount', 'tax', 'grandTotal', 'paymentMethod', 'cashAmount', 'changeAmount', 'status', 'deleteRequest'],
+  PRODUCTS: ['id', 'sku', 'name', 'category', 'buyPrice', 'sellPrice', 'stock', 'minStock', 'image', 'description'],
   CUSTOMERS: ['id', 'name', 'phone', 'points', 'totalSpend'],
   USERS: ['id', 'name', 'email', 'password', 'role', 'status', 'phone', 'registeredAt'],
   SHIFTS: ['id', 'cashierName', 'openedAt', 'closedAt', 'initialCash', 'expectedCash', 'actualCash', 'notes']
@@ -150,13 +150,17 @@ function doPost(e) {
         data.date || new Date().toISOString(),
         data.cashierName || 'Owner Studio',
         data.customerName || 'Umum / Walk-in Customer',
+        data.customerPhone || '',
         typeof data.items === 'string' ? data.items : JSON.stringify(data.items || []),
         toNumber(data.subtotal),
         toNumber(data.discount),
         toNumber(data.tax),
         toNumber(data.grandTotal),
         data.paymentMethod || 'Tunai',
-        data.status || 'Lunas'
+        toNumber(data.cashAmount || data.grandTotal),
+        toNumber(data.changeAmount || 0),
+        data.status || 'Lunas',
+        data.deleteRequest ? JSON.stringify(data.deleteRequest) : ''
       ];
       sheet.appendRow(row);
       updateDashboard(ss);

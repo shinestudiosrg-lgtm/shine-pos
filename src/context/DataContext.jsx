@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { syncToGoogleSheets, fetchFromGoogleSheets } from '../services/googleSheets';
 
 const DataContext = createContext();
@@ -290,7 +290,7 @@ const INITIAL_SETTINGS = {
   phone: '085121809135',
   taxRate: 11,
   receiptFooter: 'Terima kasih telah berfoto di Shine Self Photo & Photobooth! Abadikan setiap momen berharga Anda.',
-  sheetsUrl: 'https://script.google.com/macros/s/AKfycbyKs5hVq7jfuQqDdsBvTb_g1I-vDCwmes_bhT049Bdl1gdAYn-vTRA4kJt4U0XjeMUp/exec',
+  sheetsUrl: 'https://script.google.com/macros/s/AKfycbwFvbk29b-t6etCHHBdGIWe67ng15sdE6lU8cjxb9lJaGf7vy7sgeMty10kef2wQwwH/exec',
   waApiUrl: '',
   waApiKey: '',
   waAutoSend: false
@@ -337,7 +337,7 @@ export const DataProvider = ({ children }) => {
       storeName: 'Shine Self Photo & Photobooth',
       address: 'Perum. Persada Banten Blok I1 No 5, Kel. Kepuren Kec. Walantaka Kota Serang',
       phone: '085121809135',
-      sheetsUrl: 'https://script.google.com/macros/s/AKfycbyKs5hVq7jfuQqDdsBvTb_g1I-vDCwmes_bhT049Bdl1gdAYn-vTRA4kJt4U0XjeMUp/exec',
+      sheetsUrl: 'https://script.google.com/macros/s/AKfycbwFvbk29b-t6etCHHBdGIWe67ng15sdE6lU8cjxb9lJaGf7vy7sgeMty10kef2wQwwH/exec',
       waApiUrl: parsed.waApiUrl || '',
       waApiKey: parsed.waApiKey || '',
       waAutoSend: parsed.waAutoSend !== undefined ? parsed.waAutoSend : false
@@ -355,13 +355,18 @@ export const DataProvider = ({ children }) => {
   });
 
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  const lastWriteAtRef = useRef(0);
+  const markWrite = () => { lastWriteAtRef.current = Date.now(); };
 
   // Automatic Real-Time Multi-Device Sync
-  const pullCloudData = async () => {
+  const pullCloudData = async (force = false) => {
     if (!settings?.sheetsUrl) return;
+    if (!force && Date.now() - lastWriteAtRef.current < 8000) return;
     setCloudSyncing(true);
     const cloudData = await fetchFromGoogleSheets(settings.sheetsUrl);
     setCloudSyncing(false);
+
+    if (!force && Date.now() - lastWriteAtRef.current < 8000) return;
 
     if (cloudData) {
       // 1. Sync Products (Deduplicate & accept any valid products list)
@@ -471,6 +476,7 @@ export const DataProvider = ({ children }) => {
 
   // Product Actions
   const addProduct = (prodData) => {
+    markWrite();
     const newProd = {
       id: `prd-${Date.now()}`,
       sku: prodData.sku || `SKU-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -488,7 +494,15 @@ export const DataProvider = ({ children }) => {
   };
 
   const updateProduct = (id, prodData) => {
-    const nextProds = products.map(p => p.id === id ? { ...p, ...prodData } : p);
+    markWrite();
+    const nextProds = products.map(p => p.id === id ? {
+      ...p,
+      ...prodData,
+      buyPrice: Number(prodData.buyPrice) || 0,
+      sellPrice: Number(prodData.sellPrice) || 0,
+      stock: Number(prodData.stock) || 0,
+      minStock: Number(prodData.minStock) || 5
+    } : p);
     setProducts(nextProds);
     if (settings?.sheetsUrl) {
       syncToGoogleSheets(settings.sheetsUrl, 'syncProducts', nextProds);
@@ -496,6 +510,7 @@ export const DataProvider = ({ children }) => {
   };
 
   const deleteProduct = (id) => {
+    markWrite();
     const nextProds = products.filter(p => p.id !== id);
     setProducts(nextProds);
     if (settings?.sheetsUrl) {
@@ -504,9 +519,10 @@ export const DataProvider = ({ children }) => {
   };
 
   const adjustStock = (productId, deltaAmount) => {
+    markWrite();
     const nextProds = products.map(p => {
       if (p.id === productId) {
-        return { ...p, stock: Math.max(0, p.stock + deltaAmount) };
+        return { ...p, stock: Math.max(0, Number(p.stock) + deltaAmount) };
       }
       return p;
     });
@@ -517,6 +533,7 @@ export const DataProvider = ({ children }) => {
   };
 
   const syncProductsToCloud = async (customProds) => {
+    markWrite();
     const prodsToSync = customProds || products;
     if (!settings?.sheetsUrl) return { success: false, message: 'URL Google Sheets belum diatur' };
     setCloudSyncing(true);
@@ -527,6 +544,7 @@ export const DataProvider = ({ children }) => {
 
   // Customer Actions
   const addCustomer = (custData) => {
+    markWrite();
     const newCust = {
       id: `cst-${Date.now()}`,
       name: custData.name,
@@ -534,11 +552,35 @@ export const DataProvider = ({ children }) => {
       points: 0,
       totalSpend: 0
     };
-    setCustomers(prev => [...prev, newCust]);
+    const nextCustomers = [...customers, newCust];
+    setCustomers(nextCustomers);
+    if (settings?.sheetsUrl) {
+      syncToGoogleSheets(settings.sheetsUrl, 'syncCustomers', nextCustomers);
+    }
+  };
+
+  const updateCustomer = (id, custData) => {
+    markWrite();
+    const nextCustomers = customers.map(c => c.id === id ? { ...c, ...custData } : c);
+    setCustomers(nextCustomers);
+    if (settings?.sheetsUrl) {
+      syncToGoogleSheets(settings.sheetsUrl, 'syncCustomers', nextCustomers);
+    }
+  };
+
+  const deleteCustomer = (id) => {
+    if (id === 'cst-1') return;
+    markWrite();
+    const nextCustomers = customers.filter(c => c.id !== id);
+    setCustomers(nextCustomers);
+    if (settings?.sheetsUrl) {
+      syncToGoogleSheets(settings.sheetsUrl, 'syncCustomers', nextCustomers);
+    }
   };
 
   // Transaction Checkout
   const createTransaction = (txData) => {
+    markWrite();
     const newInvoice = {
       id: `inv-${Date.now()}`,
       invoiceNumber: `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`,
@@ -562,16 +604,13 @@ export const DataProvider = ({ children }) => {
     let nextCustomers = null;
     if (txData.customerId && txData.customerId !== 'cst-1') {
       const earnedPoints = Math.floor(txData.grandTotal / 1000);
-      setCustomers(prev => {
-        const updated = prev.map(c => {
-          if (c.id === txData.customerId) {
-            return { ...c, totalSpend: c.totalSpend + txData.grandTotal, points: c.points + earnedPoints };
-          }
-          return c;
-        });
-        nextCustomers = updated;
-        return updated;
+      nextCustomers = customers.map(c => {
+        if (c.id === txData.customerId) {
+          return { ...c, totalSpend: c.totalSpend + txData.grandTotal, points: c.points + earnedPoints };
+        }
+        return c;
       });
+      setCustomers(nextCustomers);
     }
 
     setInvoices(prev => [newInvoice, ...prev]);
@@ -588,12 +627,13 @@ export const DataProvider = ({ children }) => {
   };
 
   const deleteTransaction = (invoiceId) => {
+    markWrite();
     const targetInv = invoices.find(i => i.id === invoiceId);
     if (!targetInv) return;
 
     if (targetInv.status !== 'Refunded') {
       const nextProds = products.map(p => {
-        const item = targetInv.items.find(i => i.id === p.id);
+        const item = (Array.isArray(targetInv.items) ? targetInv.items : []).find(i => i.id === p.id);
         if (item) {
           return { ...p, stock: p.stock + item.qty };
         }
@@ -613,7 +653,8 @@ export const DataProvider = ({ children }) => {
   };
 
   const requestDeleteTransaction = (invoiceId, reason, cashierName) => {
-    setInvoices(prev => prev.map(i => {
+    markWrite();
+    const nextInvoices = invoices.map(i => {
       if (i.id === invoiceId) {
         return {
           ...i,
@@ -625,7 +666,11 @@ export const DataProvider = ({ children }) => {
         };
       }
       return i;
-    }));
+    });
+    setInvoices(nextInvoices);
+    if (settings?.sheetsUrl) {
+      syncToGoogleSheets(settings.sheetsUrl, 'syncInvoices', nextInvoices);
+    }
   };
 
   const approveDeleteTransaction = (invoiceId) => {
@@ -633,16 +678,26 @@ export const DataProvider = ({ children }) => {
   };
 
   const rejectDeleteTransaction = (invoiceId) => {
-    setInvoices(prev => prev.map(i => {
+    markWrite();
+    const nextInvoices = invoices.map(i => {
       if (i.id === invoiceId) {
         return { ...i, deleteRequest: null };
       }
       return i;
-    }));
+    });
+    setInvoices(nextInvoices);
+    if (settings?.sheetsUrl) {
+      syncToGoogleSheets(settings.sheetsUrl, 'syncInvoices', nextInvoices);
+    }
   };
 
   const clearAllDeleteRequests = () => {
-    setInvoices(prev => prev.map(i => ({ ...i, deleteRequest: null })));
+    markWrite();
+    const nextInvoices = invoices.map(i => ({ ...i, deleteRequest: null }));
+    setInvoices(nextInvoices);
+    if (settings?.sheetsUrl) {
+      syncToGoogleSheets(settings.sheetsUrl, 'syncInvoices', nextInvoices);
+    }
   };
 
   const pendingDeleteInvoicesCount = invoices.filter(i => 
@@ -668,6 +723,8 @@ export const DataProvider = ({ children }) => {
       deleteProduct,
       adjustStock,
       addCustomer,
+      updateCustomer,
+      deleteCustomer,
       createTransaction,
       deleteTransaction,
       requestDeleteTransaction,
