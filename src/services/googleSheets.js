@@ -141,27 +141,46 @@ function doPost(e) {
     var data = postData.data || {};
     var ss = getSpreadsheet();
 
-    // ── 1. TRANSAKSI BARU (Append ke Invoices) ──
+    // ── 1. TRANSAKSI BARU (Append ke Invoices sesuai nama kolom header) ──
     if (action === 'createTransaction') {
       var sheet = getOrCreateSheet(ss, SHEET_NAMES.INVOICES, HEADERS.INVOICES);
-      var row = [
-        data.id || '',
-        data.invoiceNumber || '',
-        data.date || new Date().toISOString(),
-        data.cashierName || 'Owner Studio',
-        data.customerName || 'Umum / Walk-in Customer',
-        data.customerPhone || '',
-        typeof data.items === 'string' ? data.items : JSON.stringify(data.items || []),
-        toNumber(data.subtotal),
-        toNumber(data.discount),
-        toNumber(data.tax),
-        toNumber(data.grandTotal),
-        data.paymentMethod || 'Tunai',
-        toNumber(data.cashAmount || data.grandTotal),
-        toNumber(data.changeAmount || 0),
-        data.status || 'Lunas',
-        data.deleteRequest ? JSON.stringify(data.deleteRequest) : ''
-      ];
+      var lastCol = sheet.getLastColumn();
+      var existingHeaders = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+
+      // Pastikan semua kolom terbaru ada di baris header jika sheet masih memakai header lama
+      for (var h = 0; h < HEADERS.INVOICES.length; h++) {
+        if (existingHeaders.indexOf(HEADERS.INVOICES[h]) === -1) {
+          existingHeaders.push(HEADERS.INVOICES[h]);
+          sheet.getRange(1, existingHeaders.length).setValue(HEADERS.INVOICES[h]);
+        }
+      }
+      styleHeader(sheet);
+
+      var valueMap = {
+        id: data.id || '',
+        invoiceNumber: data.invoiceNumber || '',
+        date: data.date || new Date().toISOString(),
+        cashierName: data.cashierName || 'Owner Studio',
+        customerName: data.customerName || 'Umum / Walk-in Customer',
+        customerPhone: data.customerPhone || '',
+        items: typeof data.items === 'string' ? data.items : JSON.stringify(data.items || []),
+        subtotal: toNumber(data.subtotal),
+        discount: toNumber(data.discount),
+        tax: toNumber(data.tax),
+        grandTotal: toNumber(data.grandTotal),
+        paymentMethod: data.paymentMethod || 'Tunai',
+        cashAmount: toNumber(data.cashAmount !== undefined ? data.cashAmount : data.grandTotal),
+        changeAmount: toNumber(data.changeAmount || 0),
+        status: data.status || 'Lunas',
+        deleteRequest: data.deleteRequest ? JSON.stringify(data.deleteRequest) : ''
+      };
+
+      var row = [];
+      for (var c = 0; c < existingHeaders.length; c++) {
+        var colName = existingHeaders[c];
+        row.push(valueMap[colName] !== undefined ? valueMap[colName] : '');
+      }
+
       sheet.appendRow(row);
       updateDashboard(ss);
       return responseJSON({ success: true, message: 'Transaksi berhasil disimpan ke Google Sheets' });

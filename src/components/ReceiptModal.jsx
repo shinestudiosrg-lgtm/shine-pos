@@ -26,7 +26,109 @@ export default function ReceiptModal({ invoice, isOpen, onClose }) {
   if (!isOpen || !invoice) return null;
 
   const handlePrint = () => {
-    window.print();
+    const receiptEl = document.getElementById('thermal-receipt');
+    if (!receiptEl) {
+      window.print();
+      return;
+    }
+
+    const items = Array.isArray(invoice.items) ? invoice.items : [];
+    const itemsRows = items.map(item => `
+      <div class="item">
+        <div class="item-name">${item.name || '-'}</div>
+        <div class="row">
+          <span>${item.qty || 1} x ${formatRp(item.price)}</span>
+          <span><strong>${formatRp(item.total)}</strong></span>
+        </div>
+      </div>
+    `).join('');
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>Struk ${invoice.invoiceNumber || ''}</title>
+          <style>
+            @page { size: 80mm auto; margin: 2mm; }
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            body {
+              font-family: 'Courier New', Courier, monospace;
+              font-size: 12px;
+              line-height: 1.4;
+              color: #000;
+              background: #fff;
+              width: 74mm;
+              margin: 0 auto;
+              padding: 4mm 2mm;
+            }
+            .center { text-align: center; }
+            .bold { font-weight: bold; }
+            .store-name { font-size: 15px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; }
+            .small { font-size: 10px; color: #222; }
+            .divider { border-top: 1px dashed #000; margin: 8px 0; }
+            .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin: 2px 0; }
+            .item { margin-bottom: 5px; }
+            .item-name { font-weight: bold; }
+            .total-row { font-size: 14px; font-weight: 900; padding-top: 4px; border-top: 1px solid #000; margin-top: 4px; }
+            .footer { margin-top: 10px; font-size: 10px; text-align: center; }
+          </style>
+        </head>
+        <body>
+          <div class="center">
+            <div class="store-name">${settings?.storeName || 'SHINE PHOTO STUDIO'}</div>
+            <div class="small">${settings?.address || ''}</div>
+            <div class="small">Telp: ${settings?.phone || ''}</div>
+          </div>
+          <div class="divider"></div>
+          <div class="row"><span>No. Faktur:</span><span class="bold">${invoice.invoiceNumber || '-'}</span></div>
+          <div class="row"><span>Tanggal:</span><span>${new Date(invoice.date).toLocaleString('id-ID')}</span></div>
+          <div class="row"><span>Kasir:</span><span>${invoice.cashierName || 'Kasir'}</span></div>
+          <div class="row"><span>Pelanggan:</span><span>${invoice.customerName || 'Umum'}</span></div>
+          ${invoice.customerPhone ? `<div class="row"><span>No. WA:</span><span>${invoice.customerPhone}</span></div>` : ''}
+          <div class="divider"></div>
+          ${itemsRows || '<div class="small center">- Tidak ada rincian item -</div>'}
+          <div class="divider"></div>
+          <div class="row"><span>Subtotal</span><span>${formatRp(invoice.subtotal)}</span></div>
+          ${invoice.discount > 0 ? `<div class="row"><span>Diskon</span><span>-${formatRp(invoice.discount)}</span></div>` : ''}
+          ${invoice.tax > 0 ? `<div class="row"><span>Pajak</span><span>+${formatRp(invoice.tax)}</span></div>` : ''}
+          <div class="row total-row"><span>TOTAL</span><span>${formatRp(invoice.grandTotal)}</span></div>
+          <div class="divider"></div>
+          <div class="row"><span>Metode</span><span class="bold">${String(invoice.paymentMethod || 'Tunai').toUpperCase()}</span></div>
+          <div class="row"><span>Dibayar</span><span>${formatRp(invoice.cashAmount || invoice.grandTotal)}</span></div>
+          ${invoice.changeAmount > 0 ? `<div class="row bold"><span>Kembalian</span><span>${formatRp(invoice.changeAmount)}</span></div>` : ''}
+          <div class="divider"></div>
+          <div class="footer">
+            <p>${settings?.receiptFooter || ''}</p>
+            <p class="bold" style="margin-top:6px;">=== SHINE PHOTO STUDIO ===</p>
+          </div>
+        </body>
+      </html>
+    `;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(htmlContent);
+    doc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (iframe.parentNode) {
+          iframe.parentNode.removeChild(iframe);
+        }
+      }, 1500);
+    }, 250);
   };
 
   const handleSendWa = async (phoneToSend) => {
