@@ -45,7 +45,7 @@ export default function Header({ onOpenCalculator, activeTabTitle, onOpenMobileM
           <span className="font-black text-[#032653] dark:text-white">
             {currentShift?.isOpen ? 'Shift Aktif' : 'Shift Tutup'}
           </span>
-          <span className="text-[#145ef3] dark:text-[#ffd028] font-bold">| {currentShift?.cashierName}</span>
+          <span className="text-[#145ef3] dark:text-[#ffd028] font-bold">| {currentUser?.name || currentShift?.cashierName}</span>
         </div>
       </div>
 

@@ -114,7 +114,7 @@ export default function Dashboard({ setActiveTab, onOpenShiftModal }) {
             </div>
 
             <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight flex items-center gap-2">
-              <span>Selamat Datang, {currentUser?.name}!</span>
+              <span>Selamat Datang, {isOwner ? (currentUser?.name || 'Owner Studio') : (currentUser?.name && currentUser.name !== 'Owner Studio' ? currentUser.name : 'Kasir')}!</span>
               <Sparkles className="w-5 h-5 text-[#ffd028] fill-[#ffd028] hidden sm:inline" />
             </h1>
             <p className="text-xs md:text-sm text-[#e8f0ff] mt-1 font-medium leading-relaxed">
